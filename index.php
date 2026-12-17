@@ -5,6 +5,8 @@
 // ============================================================
 
 session_start(['cookie_httponly'=>true,'cookie_samesite'=>'Lax','cookie_secure'=>!empty($_SERVER['HTTPS'])]);
+if (empty($_SESSION['csrf_token'])) $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+function csrfToken() { return $_SESSION['csrf_token']; }
 
 // ==================== إعدادات قاعدة البيانات ====================
 // ضع القيم الحقيقية في متغيرات بيئة الخادم، ولا ترفعها إلى GitHub
@@ -69,6 +71,13 @@ if (isLoggedIn() && in_array($page, ['login', 'register'])) {
 // ==================== معالج الـ API ====================
 function handleAction($action) {
     header('Content-Type: application/json; charset=utf-8');
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        $sent = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['csrf_token'] ?? '');
+        if (!is_string($sent) || !hash_equals(csrfToken(), $sent)) {
+            http_response_code(403);
+            jsonOut(['success' => false, 'message' => 'انتهت الجلسة، حدّث الصفحة وحاول مرة أخرى']);
+        }
+    }
 
     if (!isLoggedIn() && !in_array($action, ['login_submit', 'register_submit'])) {
         http_response_code(401);
@@ -553,6 +562,10 @@ header {
     .service-card { padding: 18px 14px; }
 }
 </style>
+<meta name="csrf-token" content="<?= h(csrfToken()) ?>">
+<script>
+(function(){var t=document.querySelector('meta[name="csrf-token"]').content;var f=window.fetch;window.fetch=function(u,o){o=o||{};if(((o.method||'GET')+'').toUpperCase()==='POST'){o.headers=Object.assign({},o.headers||{},{'X-CSRF-Token':t});}return f(u,o);};})();
+</script>
 </head>
 <body>
 
